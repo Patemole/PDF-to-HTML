@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  worker:
+    build: .
+    env_file: .env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # Mount Docker socket
+    # Remove depends_on - we don't need pdf2htmlex to be running
+  
+  # Build the pdf2htmlEX image (but don't start it as a service)
+  pdf2htmlex:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.bookworm
+    image: pdf2htmlex:latest
+    # Use a command that keeps the container alive but does nothing
+    command: tail -f /dev/null
+    # Or better: don't start it at all by using profiles
+    profiles: ["build-only"]
