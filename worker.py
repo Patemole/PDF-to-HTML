@@ -9,6 +9,7 @@ import uuid
 import shutil
 from dotenv import load_dotenv
 from supabase import create_client, Client
+from bs4 import BeautifulSoup, Comment
 
 # Load environment variables
 load_dotenv()
@@ -24,6 +25,19 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # Docker configuration
 DOCKER_IMAGE = os.environ.get("PDF2HTMLEX_DOCKER_IMAGE", "pdf2htmlex:latest")
+
+
+def sanitize_html(html: str) -> str:
+    """Clean the pdf2htmlEX output to remove scripts and comments."""
+    soup = BeautifulSoup(html, 'html.parser')
+
+    for tag in soup(['script']):
+        tag.decompose()
+
+    for comment in soup.find_all(string=lambda t: isinstance(t, Comment)):
+        comment.extract()
+
+    return str(soup)
 
 
 def process_pdf_to_html_job(job: dict):
@@ -207,11 +221,15 @@ def process_pdf_to_html_job(job: dict):
             # Decode bytes to string
             html_content = read_result.stdout.decode('utf-8', errors='replace')
             print(f"✅ HTML generated: {len(html_content)} characters")
+
+            sanitized_html = sanitize_html(html_content)
+            print(f"🧼 Sanitized HTML length: {len(sanitized_html)} characters")
             
             # 7. Update job with result
             result_data = {
-                'html': html_content,
-                'filename': filename
+                'html': sanitized_html,
+                'filename': filename,
+                'variable_delimiter': payload.get('variable_delimiter')
             }
             
             supabase.table('jobs').update({
